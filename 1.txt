@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Τρίλιζα — Web (HTML/CSS/JS)</title>
+<style>
+  :root{
+    --bg:#071129; --card:#0b1220; --accent:#60a5fa; --muted:#94a3b8;
+    --xcol:#cbd5ff; --ocol:#ffd6a5; --win:#34d399;
+  }
+  *{box-sizing:border-box;font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#021021);color:#e6eef8}
+  .wrap{max-width:520px;margin:28px auto;padding:20px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);border-radius:14px;box-shadow:0 12px 40px rgba(2,6,23,0.6)}
+  h1{margin:0 0 10px;font-size:26px}
+  .top{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+  .player{font-weight:700}
+  .playerBadge{display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.03)}
+  .muted{color:var(--muted);font-size:13px}
+  .board{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+  .cell{aspect-ratio:1/1;border-radius:12px;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.04);
+    font-size:48px;font-weight:800;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s,box-shadow .12s,background .18s}
+  .cell:active{transform:scale(.98)}
+  .cell[disabled]{cursor:default;opacity:0.95}
+  .cell.x{color:var(--xcol)}
+  .cell.o{color:var(--ocol)}
+  .cell.win{box-shadow:0 10px 30px rgba(52,211,153,0.08);border:2px solid var(--win)}
+  .controls{display:flex;gap:8px;align-items:center}
+  button{padding:8px 12px;border-radius:10px;border:0;background:var(--accent);color:#04203a;font-weight:700;cursor:pointer}
+  .btnGhost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+  .score{margin-left:auto;color:var(--muted);font-weight:600}
+  .message{margin-top:8px;color:var(--muted);min-height:20px;font-size:14px}
+  footer{margin-top:14px;color:var(--muted);font-size:13px}
+  @media (max-width:440px){.cell{font-size:36px}}
+  /* subtle appear */
+  .fadeIn{animation:fadeIn .28s ease}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+  <main class="wrap fadeIn" role="main" aria-labelledby="title">
+    <h1 id="title">Τρίλιζα — Παίζεται στο Browser</h1>
+
+    <div class="top">
+      <div class="player">Παίζει: <span id="player" class="playerBadge">X</span></div>
+      <div class="controls" style="margin-left:auto">
+        <button id="restart">Νέα</button>
+        <button id="undo" class="btnGhost">Άκυρο</button>
+        <div class="score">X: <span id="scoreX">0</span> — O: <span id="scoreO">0</span></div>
+      </div>
+    </div>
+
+    <div id="message" class="message" aria-live="polite"></div>
+
+    <section id="board" class="board" role="grid" aria-label="Πίνακας τριλιζας">
+      <button class="cell" data-index="0" aria-label="Κελί 1" role="gridcell"></button>
+      <button class="cell" data-index="1" aria-label="Κελί 2" role="gridcell"></button>
+      <button class="cell" data-index="2" aria-label="Κελί 3" role="gridcell"></button>
+
+      <button class="cell" data-index="3" aria-label="Κελί 4" role="gridcell"></button>
+      <button class="cell" data-index="4" aria-label="Κελί 5" role="gridcell"></button>
+      <button class="cell" data-index="5" aria-label="Κελί 6" role="gridcell"></button>
+
+      <button class="cell" data-index="6" aria-label="Κελί 7" role="gridcell"></button>
+      <button class="cell" data-index="7" aria-label="Κελί 8" role="gridcell"></button>
+      <button class="cell" data-index="8" aria-label="Κελί 9" role="gridcell"></button>
+    </section>
+
+    <footer>Κλικ ή πλήκτρα 1–9. R: νέα, Ctrl/Cmd+Z: undo.</footer>
+  </main>
+
+<script>
+/* Simple, polished tic-tac-toe — two players local. Save score in localStorage. */
+(() => {
+  const cells = Array.from(document.querySelectorAll('.cell'));
+  const playerEl = document.getElementById('player');
+  const msgEl = document.getElementById('message');
+  const restartBtn = document.getElementById('restart');
+  const undoBtn = document.getElementById('undo');
+  const scoreXEl = document.getElementById('scoreX');
+  const scoreOEl = document.getElementById('scoreO');
+
+  let state = Array(9).fill(null);
+  let current = 'X';
+  let running = true;
+  let history = [];
+  let score = { X: 0, O: 0 };
+
+  const wins = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  // load score
+  try {
+    const saved = JSON.parse(localStorage.getItem('ttt-score') || '{}');
+    score.X = saved.X || 0; score.O = saved.O || 0;
+  } catch(e){}
+
+  function saveScore(){ localStorage.setItem('ttt-score', JSON.stringify(score)); }
+
+  function render(){
+    state.forEach((v,i) => {
+      const el = cells[i];
+      el.textContent = v ? v : '';
+      el.classList.toggle('x', v === 'X');
+      el.classList.toggle('o', v === 'O');
+      el.disabled = !running || !!v;
+    });
+    playerEl.textContent = current;
+    scoreXEl.textContent = score.X;
+    scoreOEl.textContent = score.O;
+  }
+
+  function checkWinner(){
+    for(const line of wins){
+      const [a,b,c] = line;
+      if(state[a] && state[a] === state[b] && state[a] === state[c]) return { winner: state[a], line };
+    }
+    if(state.every(Boolean)) return { draw: true };
+    return null;
+  }
+
+  function highlight(line){
+    line.forEach(i => cells[i].classList.add('win'));
+  }
+
+  function setMsg(text){
+    msgEl.textContent = text;
+  }
+
+  function makeMove(i){
+    if(!running || state[i]) return;
+    history.push({ state: state.slice(), current });
+    state[i] = current;
+    const res = checkWinner();
+    if(res && res.winner){
+      running = false;
+      highlight(res.line);
+      setMsg(`Νίκη για ${res.winner}! 👏`);
+      score[res.winner] += 1;
+      saveScore();
+    } else if(res && res.draw){
+      running = false;
+      setMsg('Ισοπαλία — καλά παίξατε.');
+    } else {
+      current = current === 'X' ? 'O' : 'X';
+      setMsg('');
+    }
+    render();
+  }
+
+  cells.forEach((c, i) => c.addEventListener('click', () => makeMove(i)));
+
+  restartBtn.addEventListener('click', ()=> {
+    state = Array(9).fill(null);
+    current = 'X';
+    running = true;
+    history = [];
+    cells.forEach(c => c.classList.remove('win'));
+    setMsg('');
+    render();
+  });
+
+  undoBtn.addEventListener('click', ()=> {
+    if(!history.length){
+      setMsg('Δεν υπάρχει κίνηση για ακύρωση.');
+      return;
+    }
+    const last = history.pop();
+    state = last.state;
+    current = last.current;
+    running = true;
+    cells.forEach(c => c.classList.remove('win'));
+    setMsg('Άκυρο (undo).');
+    render();
+  });
+
+  // keyboard
+  window.addEventListener('keydown', (e) => {
+    if(e.key >= '1' && e.key <= '9'){
+      const idx = Number(e.key) - 1;
+      makeMove(idx);
+    } else if(e.key === 'r' || e.key === 'R'){
+      restartBtn.click();
+    } else if((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')){
+      undoBtn.click();
+    }
+  });
+
+  // accessible focus visuals for keyboard users
+  cells.forEach(c => c.addEventListener('focus', ()=> c.style.boxShadow='0 6px 18px rgba(96,165,250,0.12)'));
+  cells.forEach(c => c.addEventListener('blur', ()=> c.style.boxShadow=''));
+
+  // initial render
+  render();
+})();
+</script>
+</body>
+</html>
